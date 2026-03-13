@@ -1,65 +1,208 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useState, useCallback } from "react";
+import dynamic from "next/dynamic";
+import Leaderboard from "@/components/Leaderboard";
+import NameEntry from "@/components/NameEntry";
+import GamePageInner from "@/components/GamePageInner";
+
+// Load Game client-only (uses canvas + requestAnimationFrame)
+const Game = dynamic(() => import("@/components/Game"), { ssr: false });
+
+type AppPhase = "playing" | "name-entry" | "leaderboard";
+
+const convexEnabled = !!process.env.NEXT_PUBLIC_CONVEX_URL;
+
+// Shared layout — receives submit handler as prop so it can be swapped
+function Layout({
+  appPhase,
+  finalScore,
+  finalLevel,
+  onGameOver,
+  onNameSubmit,
+  onPlayAgain,
+}: {
+  appPhase: AppPhase;
+  finalScore: number | undefined;
+  finalLevel: number | undefined;
+  onGameOver: (score: number, level: number) => void;
+  onNameSubmit: (name: string) => void;
+  onPlayAgain: () => void;
+}) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main
+      className="min-h-screen flex flex-col items-center justify-center gap-6 p-4"
+      style={{ background: "#0a0a0f" }}
+    >
+      <h1
+        className="text-center font-bold tracking-[0.25em] uppercase select-none"
+        style={{
+          fontFamily: "'Share Tech Mono', monospace",
+          fontSize: "clamp(1rem, 3vw, 1.75rem)",
+          color: "#00fff5",
+          textShadow: "0 0 12px #00fff5, 0 0 30px rgba(0,255,245,0.4)",
+        }}
+      >
+        ◈ Neon Cyberpunk Space Invaders ◈
+      </h1>
+
+      <div className="flex flex-col lg:flex-row items-start justify-center gap-6 w-full max-w-6xl">
+        {/* Game canvas area */}
+        <div className="flex-1 flex items-center justify-center min-w-0">
+          <div style={{ position: "relative", width: "100%", maxWidth: 800 }}>
+            <Game onGameOver={onGameOver} />
+
+            {appPhase === "name-entry" && (
+              <div
+                className="absolute inset-0 flex items-center justify-center"
+                style={{ background: "rgba(10,10,15,0.85)", backdropFilter: "blur(4px)" }}
+              >
+                <NameEntry
+                  score={finalScore ?? 0}
+                  level={finalLevel ?? 1}
+                  onSubmit={onNameSubmit}
+                />
+              </div>
+            )}
+
+            {appPhase === "leaderboard" && (
+              <div
+                className="absolute inset-0 flex flex-col items-center justify-center gap-6"
+                style={{ background: "rgba(10,10,15,0.85)", backdropFilter: "blur(4px)" }}
+              >
+                <div
+                  className="text-center"
+                  style={{
+                    color: "#ffe600",
+                    textShadow: "0 0 16px #ffe600",
+                    fontFamily: "'Share Tech Mono', monospace",
+                  }}
+                >
+                  <div className="text-sm opacity-70 mb-1">
+                    {convexEnabled ? "SCORE SAVED" : "GAME OVER"}
+                  </div>
+                  <div className="text-4xl font-bold">
+                    {String(finalScore ?? 0).padStart(6, "0")}
+                  </div>
+                </div>
+                <button
+                  onClick={onPlayAgain}
+                  className="rounded px-8 py-3 font-bold tracking-widest uppercase transition-all"
+                  style={{
+                    fontFamily: "'Share Tech Mono', monospace",
+                    background: "transparent",
+                    border: "2px solid #00fff5",
+                    color: "#00fff5",
+                    textShadow: "0 0 8px #00fff5",
+                    boxShadow: "0 0 16px rgba(0,255,245,0.25)",
+                    cursor: "pointer",
+                    fontSize: "1rem",
+                  }}
+                  onMouseOver={e =>
+                    ((e.currentTarget as HTMLButtonElement).style.background = "rgba(0,255,245,0.1)")
+                  }
+                  onMouseOut={e =>
+                    ((e.currentTarget as HTMLButtonElement).style.background = "transparent")
+                  }
+                >
+                  ▶ PLAY AGAIN
+                </button>
+              </div>
+            )}
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+
+        {/* Sidebar */}
+        <aside className="flex flex-col gap-4 items-center w-full lg:w-72">
+          <Leaderboard
+            currentScore={appPhase !== "playing" ? finalScore : undefined}
+            currentLevel={appPhase !== "playing" ? finalLevel : undefined}
+          />
+
+          <div
+            className="border rounded-lg px-4 py-3 w-full max-w-xs text-xs"
+            style={{
+              borderColor: "rgba(57,255,20,0.4)",
+              background: "rgba(57,255,20,0.04)",
+              color: "#39ff14",
+              textShadow: "0 0 6px rgba(57,255,20,0.5)",
+              fontFamily: "'Share Tech Mono', monospace",
+            }}
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            <div className="font-bold mb-2 tracking-widest">CONTROLS</div>
+            <div className="flex flex-col gap-1 opacity-80">
+              <div className="flex justify-between"><span>Move</span><span>← → / A D</span></div>
+              <div className="flex justify-between"><span>Shoot</span><span>SPACE / ↑ / W</span></div>
+              <div className="flex justify-between"><span>Start</span><span>ENTER / CLICK</span></div>
+            </div>
+          </div>
+
+          <div
+            className="border rounded-lg px-4 py-3 w-full max-w-xs text-xs"
+            style={{
+              borderColor: "rgba(255,0,255,0.4)",
+              background: "rgba(255,0,255,0.04)",
+              fontFamily: "'Share Tech Mono', monospace",
+            }}
           >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+            <div
+              className="font-bold mb-2 tracking-widest"
+              style={{ color: "#ff00ff", textShadow: "0 0 6px #ff00ff" }}
+            >
+              POINTS
+            </div>
+            <div className="flex flex-col gap-1">
+              <div className="flex justify-between" style={{ color: "#ff00ff", textShadow: "0 0 4px #ff00ff" }}>
+                <span>Top row</span><span>40 pts</span>
+              </div>
+              <div className="flex justify-between" style={{ color: "#00fff5", textShadow: "0 0 4px #00fff5" }}>
+                <span>Middle rows</span><span>20 pts</span>
+              </div>
+              <div className="flex justify-between" style={{ color: "#39ff14", textShadow: "0 0 4px #39ff14" }}>
+                <span>Bottom rows</span><span>10 pts</span>
+              </div>
+              <div className="flex justify-between" style={{ color: "#ff006e", textShadow: "0 0 4px #ff006e" }}>
+                <span>Mystery UFO</span><span>???</span>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </main>
   );
+}
+
+// Offline fallback — no Convex hooks
+function OfflinePage() {
+  const [appPhase, setAppPhase] = useState<AppPhase>("playing");
+  const [finalScore, setFinalScore] = useState<number | undefined>(undefined);
+  const [finalLevel, setFinalLevel] = useState<number | undefined>(undefined);
+
+  const handleGameOver = useCallback((score: number, level: number) => {
+    setFinalScore(score); setFinalLevel(level); setAppPhase("name-entry");
+  }, []);
+
+  const handleNameSubmit = useCallback(() => {
+    setAppPhase("leaderboard");
+  }, []);
+
+  const handlePlayAgain = useCallback(() => {
+    setFinalScore(undefined); setFinalLevel(undefined); setAppPhase("playing");
+  }, []);
+
+  return (
+    <Layout
+      appPhase={appPhase}
+      finalScore={finalScore}
+      finalLevel={finalLevel}
+      onGameOver={handleGameOver}
+      onNameSubmit={handleNameSubmit}
+      onPlayAgain={handlePlayAgain}
+    />
+  );
+}
+
+export default function HomePage() {
+  if (!convexEnabled) return <OfflinePage />;
+  return <GamePageInner Layout={Layout} />;
 }
